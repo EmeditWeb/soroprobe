@@ -131,6 +131,32 @@ func assertExitCodeOne(t *testing.T, err error) {
 	require.True(t, errors.As(err, &failed), "expected a check-failed error (exit 1), got %v", err)
 }
 
+func TestCheckFailedErrorError(t *testing.T) {
+	tests := []struct {
+		name string
+		msg  string
+		want string
+	}{
+		{
+			name: "multiline message preserves punctuation and whitespace",
+			msg:  "check failed:\ncontract=\"abc\"\t",
+			want: "check failed:\ncontract=\"abc\"\t",
+		},
+		{
+			name: "long message is not truncated",
+			msg:  strings.Repeat("x", 4096),
+			want: strings.Repeat("x", 4096),
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := (&checkFailedError{msg: tt.msg}).Error()
+			assert.Equal(t, tt.want, err)
+		})
+	}
+}
+
 func TestFlagsOverrideEnvironment(t *testing.T) {
 	t.Setenv(config.EnvRPCURL, "https://from-env.example.com")
 	t.Setenv(config.EnvLogLevel, "error")

@@ -779,6 +779,45 @@ func TestParseLogLevel(t *testing.T) {
 	assert.Error(t, err)
 }
 
+func TestParseLogLevelEdgeCases(t *testing.T) {
+	tests := []struct {
+		name    string
+		in      string
+		want    slog.Level
+		wantErr string
+	}{
+		{
+			name: "whitespace-only input defaults to info",
+			in:   " \t\n",
+			want: slog.LevelInfo,
+		},
+		{
+			name: "whitespace around mixed-case alias",
+			in:   "\tWaRnInG\n",
+			want: slog.LevelWarn,
+		},
+		{
+			name:    "near-match is rejected",
+			in:      "debugger",
+			wantErr: `unknown log level "debugger" (want debug, info, warn or error)`,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := config.ParseLogLevel(tt.in)
+			if tt.wantErr != "" {
+				require.EqualError(t, err, tt.wantErr)
+				assert.Zero(t, got)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, got)
+		})
+	}
+}
+
 func BenchmarkParseLogLevel(b *testing.B) {
 	b.ReportAllocs()
 	for i := 0; i < b.N; i++ {
@@ -845,6 +884,45 @@ func TestParseLogFormat(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "text")
 	assert.Contains(t, err.Error(), "json")
+}
+
+func TestParseLogFormatEdgeCases(t *testing.T) {
+	tests := []struct {
+		name    string
+		in      string
+		want    string
+		wantErr string
+	}{
+		{
+			name: "whitespace-only input defaults to text",
+			in:   " \t\n",
+			want: "text",
+		},
+		{
+			name:    "format with suffix is rejected",
+			in:      "jsonl",
+			wantErr: `unknown log format "jsonl" (want text or json)`,
+		},
+		{
+			name:    "embedded whitespace is rejected",
+			in:      "js on",
+			wantErr: `unknown log format "js on" (want text or json)`,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := config.ParseLogFormat(tt.in)
+			if tt.wantErr != "" {
+				require.EqualError(t, err, tt.wantErr)
+				assert.Empty(t, got)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, got)
+		})
+	}
 }
 
 func BenchmarkParseLogFormat(b *testing.B) {
