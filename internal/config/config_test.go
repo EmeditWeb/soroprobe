@@ -3,6 +3,7 @@ package config_test
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"log/slog"
 	"net"
 	"os"
@@ -755,28 +756,36 @@ func TestValidateAllowsEqualThresholds(t *testing.T) {
 
 func TestParseLogLevel(t *testing.T) {
 	tests := []struct {
+		name string
 		in   string
 		want slog.Level
 	}{
-		{"debug", slog.LevelDebug},
-		{"DEBUG", slog.LevelDebug},
-		{" info ", slog.LevelInfo},
-		{"", slog.LevelInfo},
-		{"warn", slog.LevelWarn},
-		{"warning", slog.LevelWarn},
-		{"error", slog.LevelError},
+		{name: "debug", in: "debug", want: slog.LevelDebug},
+		{name: "uppercase", in: "DEBUG", want: slog.LevelDebug},
+		{name: "trimmed", in: " info ", want: slog.LevelInfo},
+		{name: "empty defaults to info", want: slog.LevelInfo},
+		{name: "whitespace defaults to info", in: " \t\n", want: slog.LevelInfo},
+		{name: "warn", in: "warn", want: slog.LevelWarn},
+		{name: "mixed-case warning alias", in: "WaRnInG", want: slog.LevelWarn},
+		{name: "error", in: "error", want: slog.LevelError},
 	}
 
 	for _, tt := range tests {
-		t.Run(tt.in, func(t *testing.T) {
+		t.Run(tt.name, func(t *testing.T) {
 			got, err := config.ParseLogLevel(tt.in)
 			require.NoError(t, err)
 			assert.Equal(t, tt.want, got)
 		})
 	}
 
-	_, err := config.ParseLogLevel("chatty")
-	assert.Error(t, err)
+	invalid := []string{"chatty", "3", "deb", "debugger", "in fo", "trace"}
+	for _, input := range invalid {
+		t.Run("invalid/"+input, func(t *testing.T) {
+			got, err := config.ParseLogLevel(input)
+			require.EqualError(t, err, fmt.Sprintf("unknown log level %q (want debug, info, warn or error)", input))
+			assert.Equal(t, slog.Level(0), got)
+		})
+	}
 }
 
 func BenchmarkParseLogLevel(b *testing.B) {
@@ -829,6 +838,8 @@ func TestParseLogFormat(t *testing.T) {
 		{"json", "json"},
 		{" JSON ", "json"},
 		{"", "text"},
+		{"   ", "text"},
+		{"\t\n", "text"},
 	}
 
 	for _, tt := range tests {
@@ -839,12 +850,14 @@ func TestParseLogFormat(t *testing.T) {
 		})
 	}
 
-	// An unknown format is rejected, and the error names the accepted values
-	// so the operator does not have to go looking for them.
-	_, err := config.ParseLogFormat("yaml")
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "text")
-	assert.Contains(t, err.Error(), "json")
+	invalid := []string{"yaml", "jsonl", "js on", "tex", " xml ", "json\x00"}
+	for _, input := range invalid {
+		t.Run("invalid/["+input+"]", func(t *testing.T) {
+			got, err := config.ParseLogFormat(input)
+			require.EqualError(t, err, fmt.Sprintf("unknown log format %q (want text or json)", input))
+			assert.Empty(t, got)
+		})
+	}
 }
 
 func BenchmarkParseLogFormat(b *testing.B) {

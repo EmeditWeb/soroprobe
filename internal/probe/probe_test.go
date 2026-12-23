@@ -32,17 +32,35 @@ func newProber(t *testing.T, fake *stellartest.Fake, thresholds health.Threshold
 func TestNewValidatesOptions(t *testing.T) {
 	t.Parallel()
 
-	t.Run("requires a client", func(t *testing.T) {
-		t.Parallel()
-		_, err := probe.New(probe.Options{SourceAccount: stellartest.SourceAccount})
-		require.Error(t, err)
-	})
+	tests := []struct {
+		name string
+		opts probe.Options
+		want string
+	}{
+		{
+			name: "empty options",
+			want: "probe: a stellar client is required",
+		},
+		{
+			name: "missing client",
+			opts: probe.Options{SourceAccount: stellartest.SourceAccount},
+			want: "probe: a stellar client is required",
+		},
+		{
+			name: "empty source account",
+			opts: probe.Options{Client: &stellartest.Fake{}},
+			want: "probe: a source account public key is required",
+		},
+	}
 
-	t.Run("requires a source account", func(t *testing.T) {
-		t.Parallel()
-		_, err := probe.New(probe.Options{Client: &stellartest.Fake{}})
-		require.Error(t, err)
-	})
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			p, err := probe.New(tt.opts)
+			require.EqualError(t, err, tt.want)
+			assert.Nil(t, p)
+		})
+	}
 
 	t.Run("defaults the codec and thresholds", func(t *testing.T) {
 		t.Parallel()
